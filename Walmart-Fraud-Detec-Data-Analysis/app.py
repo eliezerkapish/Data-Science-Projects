@@ -27,6 +27,23 @@ HOUR_LABELS = [
 ]
 
 
+def missing_product_cost(df: pd.DataFrame) -> pd.Series:
+    """Retail value of the missing products on each order.
+
+    ``p1.price``, ``p2.price``, and ``p3.price`` are the unit prices of the
+    missing-product slots, filled from p1 toward p3. ``items_missing`` is how
+    many of those items were missing (0–3). It is not a second multiplier:
+    an order missing two products costs ``p1.price + p2.price``.
+    """
+    count = df["items_missing"].fillna(0).astype(int).clip(lower=0, upper=3)
+    total = pd.Series(0.0, index=df.index)
+    for column, minimum in (("p1.price", 1), ("p2.price", 2), ("p3.price", 3)):
+        if column not in df.columns:
+            continue
+        total = total + df[column].where(count >= minimum, 0.0).fillna(0.0)
+    return total
+
+
 def _to_numeric_money(series: pd.Series) -> pd.Series:
     """Strip $ and commas if needed, then convert to float."""
     if pd.api.types.is_numeric_dtype(series):
@@ -51,6 +68,7 @@ def load_data(path: str) -> pd.DataFrame:
         df["delivery_hour"], format="%H:%M:%S", errors="coerce"
     ).dt.hour
     df["has_missing"] = df["items_missing"].fillna(0) > 0
+    df["missing_cost"] = missing_product_cost(df)
     return df
 
 
@@ -224,6 +242,60 @@ def inject_styles() -> None:
     border-radius: 999px;
     padding: 0.16rem 0.5rem;
   }}
+  .kpi-delta {{
+    display: inline-block;
+    margin-top: 0.4rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.25;
+    border-radius: 999px;
+    padding: 0.14rem 0.48rem;
+  }}
+  .kpi-delta-up {{ background: #e5f6ec; color: #0b7a43; }}
+  .kpi-delta-down {{ background: #fdecec; color: #b42318; }}
+  .kpi-delta-up-bad {{ background: #fdecec; color: #b42318; }}
+  .kpi-delta-down-good {{ background: #e5f6ec; color: #0b7a43; }}
+  .kpi-delta-flat {{ background: #eef2f6; color: #3d4f63; }}
+  .period-heading {{
+    margin: 0.15rem 0 0.1rem 0;
+    color: {DARK_BLUE};
+    font-size: 1.2rem;
+    font-weight: 700;
+  }}
+  .period-note {{
+    margin: 0 0 0.55rem 0;
+    color: #3d4f63;
+    font-size: 0.9rem;
+  }}
+  .live-banner {{
+    margin: 1.15rem 0 0.7rem 0;
+    background: #ffffff;
+    border: 1px solid #d5e3f0;
+    border-left: 6px solid {SPARK};
+    border-radius: 12px;
+    padding: 0.75rem 0.95rem;
+  }}
+  .live-kicker {{
+    color: {WALMART_BLUE};
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }}
+  .live-status {{
+    margin-top: 0.2rem;
+    color: {DARK_BLUE};
+    font-size: 0.95rem;
+  }}
+  .live-grid {{
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin: 0.35rem 0 0.75rem 0;
+  }}
+  @media (max-width: 800px) {{
+    .live-grid {{ grid-template-columns: 1fr; }}
+  }}
   .stTabs [data-baseweb="tab-list"] {{
     gap: 0.15rem;
     border-bottom: 2px solid #d5e3f0;
@@ -278,22 +350,441 @@ def render_header() -> None:
         st.sidebar.image(str(LOGO_FILE), width=180)
 
 
-def render_kpi_cards(cards: list[tuple[str, str, str | None, str]]) -> None:
-    """cards: label, value, optional note, note style ('pill', 'muted', or '')."""
+_DELTA_CLASS = {
+    "up": "kpi-delta-up",
+    "down": "kpi-delta-down",
+    "up-bad": "kpi-delta-up-bad",
+    "down-good": "kpi-delta-down-good",
+    "flat": "kpi-delta-flat",
+}
+
+
+def render_kpi_cards(cards: list[tuple]) -> None:
+    """cards: label, value, note, note style, optional delta text, delta style."""
     parts: list[str] = []
-    for index, (label, value, note, kind) in enumerate(cards):
+    for index, card in enumerate(cards):
+        label, value, note, kind = card[:4]
+        delta_text = card[4] if len(card) > 4 else None
+        delta_kind = card[5] if len(card) > 5 else "flat"
         accent = " kpi-card-spark" if index % 2 else ""
-        note_html = ""
+        extra = ""
+        if delta_text:
+            css = _DELTA_CLASS.get(str(delta_kind), "kpi-delta-flat")
+            extra += f'<div class="kpi-delta {css}">{html.escape(str(delta_text))}</div>'
         if note:
-            css = "kpi-pill" if kind == "pill" else "kpi-note"
-            note_html = f'<div class="{css}">{html.escape(note)}</div>'
+            note_css = "kpi-pill" if kind == "pill" else "kpi-note"
+            extra += f'<div class="{note_css}">{html.escape(note)}</div>'
         parts.append(
             f'<article class="kpi-card{accent}">'
             f'<div class="kpi-label">{html.escape(label)}</div>'
             f'<div class="kpi-value">{html.escape(value)}</div>'
-            f"{note_html}</article>"
+            f"{extra}</article>"
         )
     st.html(f'<div class="kpi-grid">{"".join(parts)}</div>')
+
+
+def period_start(dates: pd.Series, grain: str) -> pd.Series:
+    if grain == "Day":
+        return dates.dt.normalize()
+    if grain == "Week":
+        return dates.dt.to_period("W-SUN").dt.start_time
+    return dates.dt.to_period("M").dt.to_timestamp()
+
+
+def period_label(start: pd.Timestamp, grain: str) -> str:
+    start = pd.Timestamp(start)
+    if grain == "Day":
+        return f"{start.strftime('%b')} {start.day}, {start.year}"
+    if grain == "Week":
+        return f"Week of {start.strftime('%b')} {start.day}, {start.year}"
+    return f"{start.strftime('%B')} {start.year}"
+
+
+def kpi_snapshot(df: pd.DataFrame) -> dict[str, float]:
+    n_orders = int(len(df))
+    n_defective = int(df["has_missing"].sum()) if n_orders else 0
+    n_missing = int(df["items_missing"].sum()) if n_orders else 0
+    pct = n_defective / n_orders * 100 if n_orders else 0.0
+    avg = float(df.loc[df["has_missing"], "items_missing"].mean()) if n_defective else 0.0
+    products = stacked_missing_products(df)
+    median_price = float(products["price"].median()) if not products.empty else float("nan")
+    order_value = float(df["order_amount"].sum()) if n_orders else 0.0
+    return {
+        "orders": n_orders,
+        "defective": n_defective,
+        "missing_items": n_missing,
+        "pct": pct,
+        "avg": avg,
+        "median_price": median_price,
+        "order_value": order_value,
+    }
+
+
+def _delta_kind(diff: float, inverse: bool) -> str:
+    if abs(diff) < 1e-9:
+        return "flat"
+    if diff > 0:
+        return "up-bad" if inverse else "up"
+    return "down-good" if inverse else "down"
+
+
+def format_delta(
+    current: float,
+    previous: float | None,
+    *,
+    inverse: bool,
+    grain: str,
+    style: str,
+) -> tuple[str, str]:
+    """style is count, decimal, money, or price."""
+    word = {"Day": "day", "Week": "week", "Month": "month"}[grain]
+    if previous is None or (isinstance(previous, float) and pd.isna(previous)):
+        return f"First {word} in view", "flat"
+    if pd.isna(current):
+        return f"No price this {word}", "flat"
+    diff = float(current) - float(previous)
+    kind = _delta_kind(diff, inverse)
+    if kind == "flat":
+        return f"No change vs prior {word}", "flat"
+    arrow = "▲" if diff > 0 else "▼"
+    magnitude = abs(diff)
+    if style == "count":
+        body = f"{magnitude:,.0f}"
+    elif style == "decimal":
+        body = f"{magnitude:.2f}"
+    elif style == "price":
+        body = f"${magnitude:,.2f}"
+    elif magnitude >= 1_000_000:
+        body = f"${magnitude / 1_000_000:.2f}M"
+    elif magnitude >= 10_000:
+        body = f"${magnitude / 1_000:.1f}K"
+    elif magnitude >= 100:
+        body = f"${magnitude:,.0f}"
+    else:
+        body = f"${magnitude:,.2f}"
+    return f"{arrow} {body} vs prior {word}", kind
+
+
+def render_period_kpis(view: pd.DataFrame) -> None:
+    grain_col, which_col = st.columns([1.1, 1.5], vertical_alignment="bottom")
+    grain = grain_col.radio(
+        "KPI period",
+        ["Day", "Week", "Month"],
+        index=2,
+        horizontal=True,
+        key="kpi_grain",
+    )
+    period_values = period_start(view["date"], grain)
+    periods = sorted(pd.Series(period_values.dropna().unique()))
+    labels = [period_label(pd.Timestamp(period), grain) for period in periods]
+    state_key = f"kpi_which_{grain}"
+    if not labels:
+        st.info("No dated orders in the current filters.")
+        return
+    if st.session_state.get(state_key) not in labels:
+        st.session_state[state_key] = labels[-1]
+    selected = which_col.selectbox("Which period", labels, key=state_key)
+    chosen_index = labels.index(selected)
+    chosen = periods[chosen_index]
+    current_df = view.loc[period_values == chosen]
+    previous_df = (
+        view.loc[period_values == periods[chosen_index - 1]] if chosen_index else None
+    )
+    current = kpi_snapshot(current_df)
+    previous = kpi_snapshot(previous_df) if previous_df is not None else None
+    word = {"Day": "day", "Week": "week", "Month": "month"}[grain]
+    if previous is None:
+        compare = f"First {word} in the current filters."
+    else:
+        compare = f"Compared with {labels[chosen_index - 1]}."
+    st.html(
+        f'<p class="period-heading">{html.escape(selected)}</p>'
+        f'<p class="period-note">{html.escape(compare)} '
+        "Sidebar filters limit which orders fall in this period.</p>"
+    )
+    order_short, order_exact = compact_money(current["order_value"])
+    median_label = (
+        "—" if pd.isna(current["median_price"]) else f"${current['median_price']:,.2f}"
+    )
+    prev_orders = None if previous is None else previous["orders"]
+    prev_defective = None if previous is None else previous["defective"]
+    prev_missing = None if previous is None else previous["missing_items"]
+    prev_avg = None if previous is None else previous["avg"]
+    prev_median = None if previous is None else previous["median_price"]
+    prev_value = None if previous is None else previous["order_value"]
+    render_kpi_cards(
+        [
+            (
+                "Orders",
+                f"{int(current['orders']):,}",
+                None,
+                "",
+                *format_delta(current["orders"], prev_orders, inverse=False, grain=grain, style="count"),
+            ),
+            (
+                "Orders with missing items",
+                f"{int(current['defective']):,}",
+                f"{current['pct']:.1f}% of orders",
+                "pill",
+                *format_delta(
+                    current["defective"], prev_defective, inverse=True, grain=grain, style="count"
+                ),
+            ),
+            (
+                "Missing items",
+                f"{int(current['missing_items']):,}",
+                None,
+                "",
+                *format_delta(
+                    current["missing_items"], prev_missing, inverse=True, grain=grain, style="count"
+                ),
+            ),
+            (
+                "Avg missing per order",
+                f"{current['avg']:.2f}",
+                "Defective orders only",
+                "muted",
+                *format_delta(current["avg"], prev_avg, inverse=True, grain=grain, style="decimal"),
+            ),
+            (
+                "Median item price",
+                median_label,
+                "Missing products",
+                "muted",
+                *format_delta(
+                    current["median_price"], prev_median, inverse=False, grain=grain, style="price"
+                ),
+            ),
+            (
+                "Order value",
+                order_short,
+                order_exact,
+                "muted",
+                *format_delta(
+                    current["order_value"], prev_value, inverse=False, grain=grain, style="money"
+                ),
+            ),
+        ]
+    )
+
+
+def prepare_replay(view: pd.DataFrame) -> pd.DataFrame:
+    clock = pd.to_datetime(view["delivery_hour"], format="%H:%M:%S", errors="coerce")
+    timestamp = (
+        view["date"]
+        + pd.to_timedelta(clock.dt.hour.fillna(0), unit="h")
+        + pd.to_timedelta(clock.dt.minute.fillna(0), unit="m")
+        + pd.to_timedelta(clock.dt.second.fillna(0), unit="s")
+    )
+    return view.assign(_replay_ts=timestamp).sort_values(
+        ["_replay_ts", "o.order_id"], kind="mergesort"
+    )
+
+
+def _format_replay_clock(ts: pd.Timestamp) -> str:
+    ts = pd.Timestamp(ts)
+    hour = ts.hour % 12 or 12
+    suffix = "AM" if ts.hour < 12 else "PM"
+    return f"{ts.strftime('%b')} {ts.day}, {ts.year} · {hour}:{ts.minute:02d} {suffix}"
+
+
+def _cumulative_points(prefix: pd.DataFrame, column: str, max_points: int = 300) -> pd.DataFrame:
+    cumulative = prefix[column].cumsum()
+    count = len(prefix)
+    if count <= max_points:
+        index = np.arange(count)
+    else:
+        index = np.linspace(0, count - 1, max_points).astype(int)
+        index[-1] = count - 1
+        index = np.unique(index)
+    return pd.DataFrame(
+        {
+            "time": prefix["_replay_ts"].iloc[index].to_numpy(),
+            "value": cumulative.iloc[index].to_numpy(),
+        }
+    )
+
+
+def _replay_signature(params: dict) -> tuple:
+    return (
+        tuple(sorted(params["regions"])),
+        str(pd.Timestamp(params["start"]).date()),
+        str(pd.Timestamp(params["end"]).date()),
+        int(params["hour_range"][0]),
+        int(params["hour_range"][1]),
+        bool(params["only_missing"]),
+    )
+
+
+@st.fragment(run_every=1)
+def live_feed_panel() -> None:
+    """Replay filtered 2023 orders in chronological order."""
+    params = st.session_state.get("replay_params")
+    if not params or not DATA_FILE.exists():
+        return
+    signature = _replay_signature(params)
+    if st.session_state.get("replay_applied_sig") != signature:
+        st.session_state["replay_applied_sig"] = signature
+        st.session_state["replay_cursor"] = 0
+        st.session_state["replay_playing"] = False
+
+    source = load_data(str(DATA_FILE))
+    filtered = apply_filters(
+        source,
+        list(params["regions"]),
+        params["start"],
+        params["end"],
+        tuple(params["hour_range"]),
+        bool(params["only_missing"]),
+    )
+    replay = prepare_replay(filtered)
+    total = len(replay)
+    playing = bool(st.session_state.get("replay_playing", False))
+    cursor = int(st.session_state.get("replay_cursor", 0))
+    cursor = min(max(cursor, 0), total)
+    banner_slot = st.empty()
+
+    controls = st.columns([1, 1, 1.3, 2.2])
+    play_clicked = controls[0].button(
+        "Pause" if playing else "Play",
+        key="replay_play_pause",
+        width="stretch",
+    )
+    reset_clicked = controls[1].button("Reset", key="replay_reset", width="stretch")
+    speed = int(
+        controls[2].selectbox(
+            "Orders / sec",
+            [1, 5, 10, 25, 50, 100, 250],
+            index=4,
+            key="replay_speed",
+        )
+    )
+    if reset_clicked:
+        cursor = 0
+        playing = False
+    elif play_clicked:
+        if (not playing) and total and cursor >= total:
+            cursor = 0
+        playing = not playing
+    if playing and cursor < total:
+        cursor = min(total, cursor + speed)
+    if cursor >= total and total:
+        playing = False
+    st.session_state["replay_playing"] = playing
+    st.session_state["replay_cursor"] = cursor
+
+    prefix = replay.iloc[:cursor]
+    missing_so_far = int(prefix["items_missing"].sum()) if cursor else 0
+    cost_so_far = float(prefix["missing_cost"].sum()) if cursor else 0.0
+    cost_short, cost_exact = compact_money(cost_so_far)
+    if cursor and total:
+        as_of = _format_replay_clock(prefix["_replay_ts"].iloc[-1])
+        status = f"As of {as_of} · {cursor:,} of {total:,} filtered orders"
+    elif total:
+        status = f"Paused at the start · {total:,} filtered orders ready"
+    else:
+        status = "No orders match the sidebar filters."
+    if cursor >= total and total:
+        status = f"Replay complete · {as_of} · {total:,} orders"
+    banner_slot.html(
+        '<div class="live-banner">'
+        '<div class="live-kicker">Simulated real-time replay of 2023 data</div>'
+        f'<div class="live-status">{html.escape(status)}</div>'
+        "</div>"
+    )
+    st.progress(0.0 if not total else cursor / total)
+    st.html(
+        '<div class="live-grid">'
+        f'<article class="kpi-card"><div class="kpi-label">Missing items so far</div>'
+        f'<div class="kpi-value">{missing_so_far:,}</div></article>'
+        f'<article class="kpi-card kpi-card-spark"><div class="kpi-label">Cost of missing items</div>'
+        f'<div class="kpi-value">{html.escape(cost_short)}</div>'
+        + (
+            f'<div class="kpi-note">{html.escape(cost_exact)}</div>'
+            if cost_exact
+            else ""
+        )
+        + "</article>"
+        f'<article class="kpi-card"><div class="kpi-label">Orders arrived</div>'
+        f'<div class="kpi-value">{cursor:,}</div></article>'
+        "</div>"
+    )
+    st.caption(
+        "Cost sums the unit prices in `p1.price`, `p2.price`, and `p3.price`, "
+        "one price per missing item. Historical 2023 orders are played back in "
+        "delivery order; nothing here is a live Walmart feed."
+    )
+    if cursor == 0:
+        st.info("Press Play to replay filtered orders from the first delivery forward.")
+        return
+
+    series = _cumulative_points(prefix, "items_missing")
+    chart_col, driver_col = st.columns(2)
+    fig_missing = px.line(
+        series,
+        x="time",
+        y="value",
+        markers=len(series) <= 40,
+        title="Missing items over time",
+        color_discrete_sequence=[WALMART_BLUE],
+    )
+    fig_missing.update_traces(line=dict(color=WALMART_BLUE, width=3))
+    fig_missing.update_xaxes(title="")
+    fig_missing = style_bar(fig_missing, "Running count")
+    fig_missing.update_layout(
+        height=400,
+        margin=dict(l=78, r=24, t=56, b=64),
+    )
+    fig_missing.update_xaxes(automargin=True)
+    fig_missing.update_yaxes(automargin=True, title_standoff=12)
+    chart_col.plotly_chart(
+        fig_missing,
+        width="stretch",
+        height=420,
+        theme=None,
+        key="replay_missing_line",
+    )
+
+    by_driver = (
+        prefix.groupby("driver_name")["items_missing"]
+        .sum()
+        .sort_values(ascending=False)
+        .head(8)
+        .sort_values()
+    )
+    by_driver = by_driver[by_driver > 0]
+    if by_driver.empty:
+        driver_col.info("No missing items in the orders replayed so far.")
+    else:
+        fig_drivers = px.bar(
+            by_driver,
+            x=by_driver.values,
+            y=by_driver.index,
+            orientation="h",
+            title="Missing items per driver",
+            color_discrete_sequence=[WALMART_BLUE],
+            text=by_driver.values.astype(int),
+        )
+        fig_drivers.update_traces(textposition="outside", cliponaxis=False)
+        fig_drivers = style_bar(fig_drivers, None)
+        fig_drivers.update_layout(
+            height=400,
+            margin=dict(l=148, r=48, t=56, b=64),
+        )
+        # Horizontal bars: categories are on y, counts are on x.
+        fig_drivers.update_yaxes(title="", automargin=True)
+        fig_drivers.update_xaxes(
+            title="Missing items",
+            automargin=True,
+            title_standoff=8,
+        )
+        driver_col.plotly_chart(
+            fig_drivers,
+            width="stretch",
+            height=420,
+            theme=None,
+            key="replay_driver_bars",
+        )
 
 
 def stacked_missing_products(df: pd.DataFrame) -> pd.DataFrame:
@@ -396,6 +887,14 @@ def main() -> None:
         st.warning("No orders match the current filters.")
         st.stop()
 
+    st.session_state["replay_params"] = {
+        "regions": list(regions),
+        "start": pd.Timestamp(start_date),
+        "end": pd.Timestamp(end_date),
+        "hour_range": (int(hour_range[0]), int(hour_range[1])),
+        "only_missing": bool(only_missing),
+    }
+
     n_orders = len(view)
     n_defective = int(view["has_missing"].sum())
     n_missing = int(view["items_missing"].sum())
@@ -405,9 +904,6 @@ def main() -> None:
     )
     products = stacked_missing_products(view)
     median_price = products["price"].median() if not products.empty else np.nan
-    order_value = float(view["order_amount"].sum())
-    order_value_short, order_value_exact = compact_money(order_value)
-    median_label = "—" if pd.isna(median_price) else f"${median_price:,.2f}"
 
     overview, preview, hours, people, products_tab, corr_tab, insights = st.tabs(
         [
@@ -422,26 +918,8 @@ def main() -> None:
     )
 
     with overview:
-        render_kpi_cards(
-            [
-                ("Orders", f"{n_orders:,}", None, ""),
-                (
-                    "Orders with missing items",
-                    f"{n_defective:,}",
-                    f"{pct_defective:.1f}% of orders",
-                    "pill",
-                ),
-                ("Missing items", f"{n_missing:,}", None, ""),
-                (
-                    "Avg missing per order",
-                    f"{avg_missing:.2f}",
-                    "Defective orders only",
-                    "muted",
-                ),
-                ("Median item price", median_label, "Missing products", "muted"),
-                ("Order value", order_value_short, order_value_exact, "muted"),
-            ]
-        )
+        render_period_kpis(view)
+        live_feed_panel()
 
     with preview:
         st.subheader("Data preview")
