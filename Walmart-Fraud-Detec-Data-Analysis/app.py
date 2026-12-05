@@ -333,7 +333,7 @@ def render_header() -> None:
                 """
 <div class="brand-copy">
   <p class="brand-kicker">Central Florida e-commerce · 2023</p>
-  <h1 class="brand-title">Walmart Missing-Items &amp; Fraud Signals</h1>
+  <h1 class="brand-title">Walmart Delivery Missing Items &amp; Fraud Detection</h1>
   <p class="brand-sub">Exploratory analysis of missing items to flag possible theft, fulfillment gaps, and high-risk drivers or customers. Unofficial portfolio project — not affiliated with Walmart.</p>
 </div>
                 """
@@ -342,7 +342,7 @@ def render_header() -> None:
         st.html(
             """
 <div class="brand-copy">
-  <h1 class="brand-title">Walmart Missing-Items &amp; Fraud Signals</h1>
+  <h1 class="brand-title">Walmart Delivery Missing Items &amp; Fraud Detection</h1>
 </div>
             """
         )
@@ -588,6 +588,70 @@ def _format_replay_clock(ts: pd.Timestamp) -> str:
     return f"{ts.strftime('%b')} {ts.day}, {ts.year} · {hour}:{ts.minute:02d} {suffix}"
 
 
+def missing_counts_by_product(df: pd.DataFrame) -> pd.Series:
+    """Count one missing item per filled product slot, up to items_missing.
+
+    p1, p2, and p3 are the missing products on an order. Each counted slot
+    adds one item under that product name, so the counts match items_missing
+    instead of repeating the order total on every slot.
+    """
+    if df.empty:
+        return pd.Series(dtype="int64")
+    count = df["items_missing"].fillna(0).astype(int).clip(lower=0, upper=3)
+    names: list[pd.Series] = []
+    for slot, minimum in ((1, 1), (2, 2), (3, 3)):
+        column = f"p{slot}.product_name"
+        if column not in df.columns:
+            continue
+        name = df[column]
+        keep = (count >= minimum) & name.notna()
+        cleaned = name.loc[keep].astype(str).str.strip()
+        cleaned = cleaned[~cleaned.isin(["", "nan", "None"])]
+        names.append(cleaned)
+    if not names:
+        return pd.Series(dtype="int64")
+    return pd.concat(names, ignore_index=True).value_counts()
+
+
+def _ranked_missing(totals: pd.Series, top_n: int = 8) -> pd.Series:
+    ranked = totals.sort_values(ascending=False).head(top_n)
+    return ranked[ranked > 0].sort_values()
+
+
+def _missing_bar_figure(ranked: pd.Series, title: str) -> go.Figure:
+    fig = px.bar(
+        ranked,
+        x=ranked.values,
+        y=ranked.index.astype(str),
+        orientation="h",
+        title=title,
+        color_discrete_sequence=[WALMART_BLUE],
+        text=ranked.values.astype(int),
+    )
+    fig.update_traces(textposition="outside", cliponaxis=False)
+    fig = style_bar(fig, None)
+    fig.update_layout(height=400, margin=dict(l=16, r=48, t=56, b=64))
+    fig.update_yaxes(title="", automargin=True)
+    fig.update_xaxes(title="Missing items", automargin=True, title_standoff=8)
+    if int(ranked.max()) <= 12:
+        fig.update_xaxes(dtick=1)
+    return fig
+
+
+def _render_missing_bars(container, totals: pd.Series, title: str, key: str) -> None:
+    ranked = _ranked_missing(totals)
+    if ranked.empty:
+        container.info("No missing items in the orders replayed so far.")
+        return
+    container.plotly_chart(
+        _missing_bar_figure(ranked, title),
+        width="stretch",
+        height=420,
+        theme=None,
+        key=key,
+    )
+
+
 def _cumulative_points(prefix: pd.DataFrame, column: str, max_points: int = 300) -> pd.DataFrame:
     cumulative = prefix[column].cumsum()
     count = len(prefix)
@@ -719,7 +783,6 @@ def live_feed_panel() -> None:
         return
 
     series = _cumulative_points(prefix, "items_missing")
-    chart_col, driver_col = st.columns(2)
     fig_missing = px.line(
         series,
         x="time",
@@ -732,59 +795,38 @@ def live_feed_panel() -> None:
     fig_missing.update_xaxes(title="")
     fig_missing = style_bar(fig_missing, "Running count")
     fig_missing.update_layout(
-        height=400,
+        height=360,
         margin=dict(l=78, r=24, t=56, b=64),
     )
     fig_missing.update_xaxes(automargin=True)
     fig_missing.update_yaxes(automargin=True, title_standoff=12)
-    chart_col.plotly_chart(
+    st.plotly_chart(
         fig_missing,
         width="stretch",
-        height=420,
+        height=380,
         theme=None,
         key="replay_missing_line",
     )
 
-    by_driver = (
-        prefix.groupby("driver_name")["items_missing"]
-        .sum()
-        .sort_values(ascending=False)
-        .head(8)
-        .sort_values()
+    driver_col, region_col = st.columns(2)
+    _render_missing_bars(
+        driver_col,
+        prefix.groupby("driver_name")["items_missing"].sum(),
+        "Missing items per driver",
+        "replay_driver_bars",
     )
-    by_driver = by_driver[by_driver > 0]
-    if by_driver.empty:
-        driver_col.info("No missing items in the orders replayed so far.")
-    else:
-        fig_drivers = px.bar(
-            by_driver,
-            x=by_driver.values,
-            y=by_driver.index,
-            orientation="h",
-            title="Missing items per driver",
-            color_discrete_sequence=[WALMART_BLUE],
-            text=by_driver.values.astype(int),
-        )
-        fig_drivers.update_traces(textposition="outside", cliponaxis=False)
-        fig_drivers = style_bar(fig_drivers, None)
-        fig_drivers.update_layout(
-            height=400,
-            margin=dict(l=148, r=48, t=56, b=64),
-        )
-        # Horizontal bars: categories are on y, counts are on x.
-        fig_drivers.update_yaxes(title="", automargin=True)
-        fig_drivers.update_xaxes(
-            title="Missing items",
-            automargin=True,
-            title_standoff=8,
-        )
-        driver_col.plotly_chart(
-            fig_drivers,
-            width="stretch",
-            height=420,
-            theme=None,
-            key="replay_driver_bars",
-        )
+    _render_missing_bars(
+        region_col,
+        prefix.groupby("region")["items_missing"].sum(),
+        "Missing items per region",
+        "replay_region_bars",
+    )
+    _render_missing_bars(
+        st,
+        missing_counts_by_product(prefix),
+        "Missing items per product",
+        "replay_product_bars",
+    )
 
 
 def stacked_missing_products(df: pd.DataFrame) -> pd.DataFrame:
@@ -848,7 +890,7 @@ def correlation_frame(df: pd.DataFrame) -> pd.DataFrame:
 
 def main() -> None:
     st.set_page_config(
-        page_title="Walmart Missing-Items Analysis",
+        page_title="Walmart Delivery Missing Items & Fraud Detection",
         page_icon="🛒",
         layout="wide",
         initial_sidebar_state="expanded",
