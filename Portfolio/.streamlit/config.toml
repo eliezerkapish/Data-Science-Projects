@@ -1,0 +1,21 @@
+# Theme for this portfolio only. Streamlit Community Cloud reads a config
+# next to the entrypoint before any root config, so this does not restyle
+# the Walmart app in Walmart-Fraud-Detec-Data-Analysis/.
+
+[theme]
+base = "light"
+primaryColor = "#1F4E79"
+backgroundColor = "#F6F4F1"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#1C2833"
+linkColor = "#1F4E79"
+borderColor = "#E6DFD6"
+baseRadius = "10px"
+font = "sans serif"
+
+[theme.sidebar]
+backgroundColor = "#13293D"
+secondaryBackgroundColor = "#1B3A4B"
+textColor = "#F6F4F1"
+primaryColor = "#C4A36A"
+borderColor = "#2C4A63"
