@@ -964,6 +964,7 @@ def main() -> None:
 
     if LOGO_FILE.exists():
         st.sidebar.image(str(LOGO_FILE), width=168)
+    st.sidebar.header("Sections")
     section = st.sidebar.radio(
         "Sections",
         [
@@ -975,6 +976,7 @@ def main() -> None:
             "Correlation",
             "Insights",
         ],
+        label_visibility="collapsed",
         key="nav_section",
     )
     st.sidebar.divider()
