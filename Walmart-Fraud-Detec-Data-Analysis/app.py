@@ -287,28 +287,53 @@ def inject_styles() -> None:
     color: {DARK_BLUE};
     font-size: 0.95rem;
   }}
+  .live-head {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }}
+  .replay-state {{
+    border-radius: 999px;
+    padding: 0.16rem 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }}
+  .replay-state-running {{ background: {WALMART_BLUE}; color: #ffffff; }}
+  .replay-state-paused {{ background: #e6eef5; color: {DARK_BLUE}; }}
+  .replay-state-finished {{ background: {SPARK}; color: {DARK_BLUE}; }}
   .live-grid {{
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.75rem;
     margin: 0.35rem 0 0.75rem 0;
   }}
+  div[data-testid="stSidebar"] [data-testid="stRadio"] label {{
+    border-radius: 8px;
+    padding: 0.28rem 0.45rem;
+  }}
+  div[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) {{
+    background: {WALMART_BLUE};
+  }}
+  div[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) p,
+  div[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) div {{
+    color: #ffffff !important;
+  }}
+  div[data-testid="stMain"] button[kind="primary"] {{
+    background: {WALMART_BLUE};
+    border: 1px solid {WALMART_BLUE};
+    color: #ffffff;
+  }}
+  div[data-testid="stMain"] button[kind="secondary"] {{
+    background: #ffffff;
+    border: 1px solid #d5e3f0;
+    color: {DARK_BLUE};
+  }}
   @media (max-width: 800px) {{
     .live-grid {{ grid-template-columns: 1fr; }}
-  }}
-  .stTabs [data-baseweb="tab-list"] {{
-    gap: 0.15rem;
-    border-bottom: 2px solid #d5e3f0;
-  }}
-  .stTabs [data-baseweb="tab"] {{
-    color: {DARK_BLUE};
-    font-weight: 600;
-  }}
-  .stTabs [aria-selected="true"] {{
-    color: {WALMART_BLUE} !important;
-  }}
-  .stTabs [data-baseweb="tab-highlight"] {{
-    background-color: {SPARK} !important;
   }}
   @media (max-width: 1200px) {{
     .kpi-grid {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }}
@@ -345,9 +370,7 @@ def render_header() -> None:
   <h1 class="brand-title">Walmart Delivery Missing Items &amp; Fraud Detection</h1>
 </div>
             """
-        )
-    if LOGO_FILE.exists():
-        st.sidebar.image(str(LOGO_FILE), width=180)
+            )
 
 
 _DELTA_CLASS = {
@@ -669,6 +692,21 @@ def _cumulative_points(prefix: pd.DataFrame, column: str, max_points: int = 300)
     )
 
 
+def _toggle_replay() -> None:
+    """Flip play/pause before the script reruns, so the label updates immediately."""
+    playing = bool(st.session_state.get("replay_playing", False))
+    cursor = int(st.session_state.get("replay_cursor", 0))
+    total = int(st.session_state.get("replay_total", 0))
+    if (not playing) and total and cursor >= total:
+        st.session_state["replay_cursor"] = 0
+    st.session_state["replay_playing"] = not playing
+
+
+def _reset_replay() -> None:
+    st.session_state["replay_cursor"] = 0
+    st.session_state["replay_playing"] = False
+
+
 def _replay_signature(params: dict) -> tuple:
     return (
         tuple(sorted(params["regions"])),
@@ -703,33 +741,37 @@ def live_feed_panel() -> None:
     )
     replay = prepare_replay(filtered)
     total = len(replay)
+    st.session_state["replay_total"] = total
     playing = bool(st.session_state.get("replay_playing", False))
     cursor = int(st.session_state.get("replay_cursor", 0))
     cursor = min(max(cursor, 0), total)
     banner_slot = st.empty()
 
-    controls = st.columns([1, 1, 1.3, 2.2])
-    play_clicked = controls[0].button(
+    play_col, reset_col = st.columns(2, gap="small")
+    play_col.button(
         "Pause" if playing else "Play",
+        icon=":material/pause:" if playing else ":material/play_arrow:",
+        type="primary",
         key="replay_play_pause",
         width="stretch",
+        on_click=_toggle_replay,
     )
-    reset_clicked = controls[1].button("Reset", key="replay_reset", width="stretch")
+    reset_col.button(
+        "Reset",
+        icon=":material/restart_alt:",
+        type="secondary",
+        key="replay_reset",
+        width="stretch",
+        on_click=_reset_replay,
+    )
     speed = int(
-        controls[2].selectbox(
+        st.selectbox(
             "Orders / sec",
             [1, 5, 10, 25, 50, 100, 250],
             index=4,
             key="replay_speed",
         )
     )
-    if reset_clicked:
-        cursor = 0
-        playing = False
-    elif play_clicked:
-        if (not playing) and total and cursor >= total:
-            cursor = 0
-        playing = not playing
     if playing and cursor < total:
         cursor = min(total, cursor + speed)
     if cursor >= total and total:
@@ -750,13 +792,30 @@ def live_feed_panel() -> None:
         status = "No orders match the sidebar filters."
     if cursor >= total and total:
         status = f"Replay complete · {as_of} · {total:,} orders"
+        replay_state = "Finished"
+    elif playing:
+        replay_state = "Running"
+    else:
+        replay_state = "Paused"
+    state_class = {
+        "Running": "replay-state-running",
+        "Paused": "replay-state-paused",
+        "Finished": "replay-state-finished",
+    }[replay_state]
+    if cursor and total:
+        progress_label = as_of
+    else:
+        progress_label = "Not started"
     banner_slot.html(
         '<div class="live-banner">'
+        '<div class="live-head">'
         '<div class="live-kicker">Simulated real-time replay of 2023 data</div>'
+        f'<span class="replay-state {state_class}">{replay_state}</span>'
+        "</div>"
         f'<div class="live-status">{html.escape(status)}</div>'
         "</div>"
     )
-    st.progress(0.0 if not total else cursor / total)
+    st.progress(0.0 if not total else cursor / total, text=progress_label)
     st.html(
         '<div class="live-grid">'
         f'<article class="kpi-card"><div class="kpi-label">Missing items so far</div>'
@@ -903,6 +962,22 @@ def main() -> None:
 
     df = load_data(str(DATA_FILE))
 
+    if LOGO_FILE.exists():
+        st.sidebar.image(str(LOGO_FILE), width=168)
+    section = st.sidebar.radio(
+        "Sections",
+        [
+            "Overview",
+            "Data preview",
+            "Hours & trend",
+            "Drivers, customers & regions",
+            "Products",
+            "Correlation",
+            "Insights",
+        ],
+        key="nav_section",
+    )
+    st.sidebar.divider()
     st.sidebar.header("Filters")
     all_regions = sorted(df["region"].dropna().unique())
     regions = st.sidebar.multiselect("Region", all_regions, default=all_regions)
@@ -947,23 +1022,11 @@ def main() -> None:
     products = stacked_missing_products(view)
     median_price = products["price"].median() if not products.empty else np.nan
 
-    overview, preview, hours, people, products_tab, corr_tab, insights = st.tabs(
-        [
-            "Overview",
-            "Data preview",
-            "Hours & trend",
-            "Drivers, customers & regions",
-            "Products",
-            "Correlation",
-            "Insights",
-        ]
-    )
-
-    with overview:
+    if section == "Overview":
         render_period_kpis(view)
         live_feed_panel()
 
-    with preview:
+    elif section == "Data preview":
         st.subheader("Data preview")
         st.write(
             "Joined orders, drivers, customers, and missing-product details "
@@ -993,7 +1056,7 @@ def main() -> None:
             "(SQL join used in the original notebook)."
         )
 
-    with hours:
+    elif section == "Hours & trend":
         left, right = st.columns(2)
         by_hour = (
             view.groupby("delivery_hour_int", dropna=True)["items_missing"]
@@ -1044,7 +1107,7 @@ def main() -> None:
             "or changes in the fulfillment process."
         )
 
-    with people:
+    elif section == "Drivers, customers & regions":
         c1, c2 = st.columns(2)
         top_drivers = (
             view.groupby("driver_name")["items_missing"]
@@ -1138,7 +1201,7 @@ def main() -> None:
             "Customers who repeatedly report missing items may deserve a closer review."
         )
 
-    with products_tab:
+    elif section == "Products":
         if products.empty:
             st.info("No missing-product details in the current filter.")
         else:
@@ -1228,7 +1291,7 @@ def main() -> None:
                 "which points to forecasting and fulfillment gaps as well as possible theft."
             )
 
-    with corr_tab:
+    elif section == "Correlation":
         st.write(
             "The notebook did not train a predictive model. It encoded categorical fields "
             "with `LabelEncoder` and plotted a correlation heatmap to look for relationships "
@@ -1274,7 +1337,7 @@ def main() -> None:
 """
             )
 
-    with insights:
+    elif section == "Insights":
         st.subheader("Findings")
         st.markdown(
             f"""
