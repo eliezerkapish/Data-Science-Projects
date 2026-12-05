@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from pathlib import Path
 
 import numpy as np
@@ -13,9 +14,12 @@ from sklearn.preprocessing import LabelEncoder
 
 APP_DIR = Path(__file__).resolve().parent
 DATA_FILE = APP_DIR / "data" / "walmart-join-all-walmart-fraud-detection-QueryResult.csv"
+LOGO_FILE = APP_DIR / "assets" / "walmart_logo.svg"
 
 WALMART_BLUE = "#0071CE"
-ORANGE = "#F47321"
+DARK_BLUE = "#004C91"
+SPARK = "#FFC220"
+PAGE_BG = "#F4F6F8"
 HOUR_LABELS = [
     "12AM", "1AM", "2AM", "3AM", "4AM", "5AM", "6AM", "7AM",
     "8AM", "9AM", "10AM", "11AM", "12PM", "1PM", "2PM", "3PM",
@@ -93,17 +97,203 @@ def apply_filters(
 
 def style_bar(fig: go.Figure, ytitle: str | None = None) -> go.Figure:
     fig.update_layout(
-        margin=dict(l=10, r=10, t=50, b=10),
+        margin=dict(l=10, r=16, t=56, b=10),
         plot_bgcolor="white",
         paper_bgcolor="white",
-        font=dict(size=13),
-        title_font=dict(size=18),
+        font=dict(size=13, color=DARK_BLUE, family="Arial, sans-serif"),
+        title_font=dict(size=18, color=DARK_BLUE),
         yaxis_title=ytitle,
         xaxis_showgrid=False,
         yaxis_showgrid=True,
-        yaxis_gridcolor="#EEEEEE",
+        yaxis_gridcolor="#E6EEF5",
+        xaxis_linecolor="#D5E3F0",
+        yaxis_linecolor="#D5E3F0",
+        colorway=[WALMART_BLUE, DARK_BLUE, SPARK],
     )
+    fig.update_traces(textfont_color=DARK_BLUE)
     return fig
+
+
+def compact_money(value: float) -> tuple[str, str | None]:
+    """Return a short dollar figure and, when shortened, the exact total."""
+    if pd.isna(value):
+        return "—", None
+    exact = f"${value:,.0f}"
+    magnitude = abs(float(value))
+    sign = "-" if value < 0 else ""
+    if magnitude >= 1_000_000:
+        return f"{sign}${magnitude / 1_000_000:.2f}M", exact
+    if magnitude >= 100_000:
+        return f"{sign}${magnitude / 1_000:.1f}K", exact
+    return exact, None
+
+
+def inject_styles() -> None:
+    st.html(
+        f"""
+<style>
+  .stApp {{
+    background: {PAGE_BG};
+  }}
+  header[data-testid="stHeader"] {{
+    background: transparent;
+  }}
+  .brand-stripe {{
+    height: 8px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, {WALMART_BLUE} 0 78%, {SPARK} 78% 100%);
+    margin: 0 0 0.85rem 0;
+  }}
+  .brand-kicker {{
+    margin: 0;
+    color: {WALMART_BLUE};
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }}
+  .brand-title {{
+    margin: 0.15rem 0 0.35rem 0;
+    color: {DARK_BLUE};
+    font-size: 2rem;
+    line-height: 1.15;
+    font-weight: 700;
+  }}
+  .brand-sub {{
+    margin: 0;
+    color: #3d4f63;
+    font-size: 0.98rem;
+    line-height: 1.45;
+    max-width: 52rem;
+  }}
+  div[data-testid="stSidebar"] {{
+    background: #ffffff;
+    border-right: 1px solid #d5e3f0;
+  }}
+  div[data-testid="stSidebar"] h2 {{
+    color: {DARK_BLUE};
+  }}
+  .kpi-grid {{
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin: 0.15rem 0 0.25rem 0;
+  }}
+  .kpi-card {{
+    background: #ffffff;
+    border: 1px solid #d5e3f0;
+    border-top: 4px solid {WALMART_BLUE};
+    border-radius: 12px;
+    padding: 0.85rem 0.9rem 0.8rem;
+    min-width: 0;
+    box-shadow: 0 1px 2px rgba(0, 76, 145, 0.06);
+  }}
+  .kpi-card-spark {{
+    border-top-color: {SPARK};
+  }}
+  .kpi-label {{
+    color: {DARK_BLUE};
+    font-size: 0.84rem;
+    font-weight: 700;
+    line-height: 1.3;
+  }}
+  .kpi-value {{
+    color: {WALMART_BLUE};
+    font-size: clamp(1.35rem, 1.7vw, 1.85rem);
+    font-weight: 700;
+    line-height: 1.15;
+    margin-top: 0.4rem;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }}
+  .kpi-note {{
+    margin-top: 0.45rem;
+    color: #3d4f63;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }}
+  .kpi-pill {{
+    display: inline-block;
+    margin-top: 0.45rem;
+    background: {SPARK};
+    color: {DARK_BLUE};
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.2;
+    border-radius: 999px;
+    padding: 0.16rem 0.5rem;
+  }}
+  .stTabs [data-baseweb="tab-list"] {{
+    gap: 0.15rem;
+    border-bottom: 2px solid #d5e3f0;
+  }}
+  .stTabs [data-baseweb="tab"] {{
+    color: {DARK_BLUE};
+    font-weight: 600;
+  }}
+  .stTabs [aria-selected="true"] {{
+    color: {WALMART_BLUE} !important;
+  }}
+  .stTabs [data-baseweb="tab-highlight"] {{
+    background-color: {SPARK} !important;
+  }}
+  @media (max-width: 1200px) {{
+    .kpi-grid {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }}
+  }}
+  @media (max-width: 700px) {{
+    .kpi-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
+    .brand-title {{ font-size: 1.55rem; }}
+  }}
+</style>
+        """
+    )
+
+
+def render_header() -> None:
+    st.html('<div class="brand-stripe"></div>')
+    if LOGO_FILE.exists():
+        logo_col, text_col = st.columns([1, 3.2], vertical_alignment="center")
+        with logo_col:
+            st.image(str(LOGO_FILE), width=250)
+        with text_col:
+            st.html(
+                """
+<div class="brand-copy">
+  <p class="brand-kicker">Central Florida e-commerce · 2023</p>
+  <h1 class="brand-title">Walmart Missing-Items &amp; Fraud Signals</h1>
+  <p class="brand-sub">Exploratory analysis of missing items to flag possible theft, fulfillment gaps, and high-risk drivers or customers. Unofficial portfolio project — not affiliated with Walmart.</p>
+</div>
+                """
+            )
+    else:
+        st.html(
+            """
+<div class="brand-copy">
+  <h1 class="brand-title">Walmart Missing-Items &amp; Fraud Signals</h1>
+</div>
+            """
+        )
+    if LOGO_FILE.exists():
+        st.sidebar.image(str(LOGO_FILE), width=180)
+
+
+def render_kpi_cards(cards: list[tuple[str, str, str | None, str]]) -> None:
+    """cards: label, value, optional note, note style ('pill', 'muted', or '')."""
+    parts: list[str] = []
+    for index, (label, value, note, kind) in enumerate(cards):
+        accent = " kpi-card-spark" if index % 2 else ""
+        note_html = ""
+        if note:
+            css = "kpi-pill" if kind == "pill" else "kpi-note"
+            note_html = f'<div class="{css}">{html.escape(note)}</div>'
+        parts.append(
+            f'<article class="kpi-card{accent}">'
+            f'<div class="kpi-label">{html.escape(label)}</div>'
+            f'<div class="kpi-value">{html.escape(value)}</div>'
+            f"{note_html}</article>"
+        )
+    st.html(f'<div class="kpi-grid">{"".join(parts)}</div>')
 
 
 def stacked_missing_products(df: pd.DataFrame) -> pd.DataFrame:
@@ -172,11 +362,8 @@ def main() -> None:
         layout="wide",
         initial_sidebar_state="expanded",
     )
-    st.title("Walmart Missing-Items & Fraud Signals")
-    st.caption(
-        "Central Florida e-commerce deliveries, 2023 — exploratory analysis of missing items "
-        "to flag possible theft, fulfillment gaps, and high-risk drivers or customers."
-    )
+    inject_styles()
+    render_header()
 
     if not DATA_FILE.exists():
         missing_file_message()
@@ -218,22 +405,14 @@ def main() -> None:
     )
     products = stacked_missing_products(view)
     median_price = products["price"].median() if not products.empty else np.nan
-    order_value = view["order_amount"].sum()
+    order_value = float(view["order_amount"].sum())
+    order_value_short, order_value_exact = compact_money(order_value)
+    median_label = "—" if pd.isna(median_price) else f"${median_price:,.2f}"
 
-    k1, k2, k3, k4, k5, k6 = st.columns(6)
-    k1.metric("Orders", f"{n_orders:,}")
-    k2.metric("Orders with missing items", f"{n_defective:,}", f"{pct_defective:.1f}%")
-    k3.metric("Missing items", f"{n_missing:,}")
-    k4.metric("Avg. missing / defective order", f"{avg_missing:.2f}")
-    k5.metric(
-        "Median missing-item price",
-        "—" if pd.isna(median_price) else f"${median_price:,.2f}",
-    )
-    k6.metric("Order value", f"${order_value:,.0f}")
-
-    overview, hours, people, products_tab, corr_tab, insights = st.tabs(
+    overview, preview, hours, people, products_tab, corr_tab, insights = st.tabs(
         [
             "Overview",
+            "Data preview",
             "Hours & trend",
             "Drivers, customers & regions",
             "Products",
@@ -243,6 +422,28 @@ def main() -> None:
     )
 
     with overview:
+        render_kpi_cards(
+            [
+                ("Orders", f"{n_orders:,}", None, ""),
+                (
+                    "Orders with missing items",
+                    f"{n_defective:,}",
+                    f"{pct_defective:.1f}% of orders",
+                    "pill",
+                ),
+                ("Missing items", f"{n_missing:,}", None, ""),
+                (
+                    "Avg missing per order",
+                    f"{avg_missing:.2f}",
+                    "Defective orders only",
+                    "muted",
+                ),
+                ("Median item price", median_label, "Missing products", "muted"),
+                ("Order value", order_value_short, order_value_exact, "muted"),
+            ]
+        )
+
+    with preview:
         st.subheader("Data preview")
         st.write(
             "Joined orders, drivers, customers, and missing-product details "
@@ -307,7 +508,11 @@ def main() -> None:
             y="items_missing",
             markers=True,
             title="Trend of missing items over time",
-            color_discrete_sequence=[ORANGE],
+            color_discrete_sequence=[DARK_BLUE],
+        )
+        fig_trend.update_traces(
+            line=dict(color=DARK_BLUE, width=3),
+            marker=dict(color=SPARK, size=9, line=dict(color=WALMART_BLUE, width=1)),
         )
         fig_trend.update_xaxes(title="Month")
         right.plotly_chart(
@@ -380,7 +585,7 @@ def main() -> None:
             x="region",
             y="items_missing",
             title="Missing items by region",
-            color_discrete_sequence=[ORANGE],
+            color_discrete_sequence=[DARK_BLUE],
             text="items_missing",
         )
         fig_reg.update_traces(textposition="outside")
@@ -400,7 +605,7 @@ def main() -> None:
             y=top_cust.index,
             orientation="h",
             title="Top 10 customers with most missing items",
-            color_discrete_sequence=[ORANGE],
+            color_discrete_sequence=[SPARK],
             text=top_cust.values.astype(int),
         )
         fig_cust.update_traces(textposition="outside")
@@ -432,7 +637,7 @@ def main() -> None:
                 x="category",
                 y="missing_items",
                 title="Missing items by product category",
-                color_discrete_sequence=[ORANGE],
+                color_discrete_sequence=[WALMART_BLUE],
                 text="missing_items",
             )
             fig_cat.update_traces(textposition="outside")
@@ -444,7 +649,7 @@ def main() -> None:
                 x="category",
                 y="missing_items",
                 title="Missing items by category, with estimated loss",
-                color_discrete_sequence=[ORANGE],
+                color_discrete_sequence=[SPARK],
                 text=by_cat["total_loss"].map(lambda v: f"${v:,.0f}"),
             )
             fig_cat_val.update_traces(textposition="outside")
@@ -492,7 +697,7 @@ def main() -> None:
                 color_discrete_sequence=[WALMART_BLUE],
                 text=top_prod["unit_price"].map(lambda v: f"${v:.2f}"),
             )
-            fig_prod_price.update_traces(textposition="outside", textfont_color="green")
+            fig_prod_price.update_traces(textposition="outside", textfont_color=DARK_BLUE)
             fig_prod_price.update_yaxes(title="")
             p4.plotly_chart(
                 style_bar(fig_prod_price, "Number of missing items"),
@@ -517,13 +722,24 @@ def main() -> None:
             fig_hm = px.imshow(
                 corr,
                 text_auto=".2f",
-                color_continuous_scale="RdBu_r",
+                color_continuous_scale=[
+                    [0.0, DARK_BLUE],
+                    [0.5, "#F4F6F8"],
+                    [1.0, SPARK],
+                ],
                 zmin=-1,
                 zmax=1,
                 aspect="auto",
                 title="Correlation heatmap: features vs missing items",
             )
-            fig_hm.update_layout(margin=dict(l=10, r=10, t=50, b=10), height=560)
+            fig_hm.update_layout(
+                margin=dict(l=10, r=10, t=56, b=10),
+                height=560,
+                font=dict(color=DARK_BLUE, family="Arial, sans-serif"),
+                title_font=dict(size=18, color=DARK_BLUE),
+                paper_bgcolor="white",
+                plot_bgcolor="white",
+            )
             st.plotly_chart(fig_hm, width='stretch')
             st.caption(f"Computed on {len(feat):,} rows with complete p1 product and price data.")
             st.markdown(
