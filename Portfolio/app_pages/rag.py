@@ -91,7 +91,7 @@ def highlight(passage: str, question: str, vectorizer: TfidfVectorizer) -> str:
         stems = analyzer(token) if token.strip() else []
         safe = html.escape(token)
         if stems and any(t in q_terms for t in stems):
-            safe = f'<mark style="background:#f3e6c8;color:inherit;padding:0 2px;border-radius:3px">{safe}</mark>'
+            safe = f'<mark class="term-hit">{safe}</mark>'
         out.append(safe)
     return "".join(out)
 
@@ -172,10 +172,10 @@ for rank, (idx, score) in enumerate(hits, start=1):
     pct = max(0.0, min(1.0, score)) * 100
     cards.append(
         f'<article class="card" style="min-height:auto;margin-bottom:0.6rem">'
-        f'<h3>#{rank} · Passage {idx + 1} <span style="color:#8a6432;font-weight:600">'
+        f'<h3>#{rank} · Passage {idx + 1} <span class="score-value">'
         f"{score:.3f}</span></h3>"
-        f'<div style="background:#eef3f8;border-radius:999px;height:8px;margin:0.3rem 0 0.6rem 0">'
-        f'<div style="background:#1f4e79;width:{pct:.1f}%;height:8px;border-radius:999px"></div></div>'
+        f'<div class="score-track">'
+        f'<div class="score-fill" style="width:{pct:.1f}%"></div></div>'
         f"<p>{highlight(passages[idx], question, hl_vectorizer)}</p></article>"
     )
 st.html("".join(cards))
@@ -202,7 +202,7 @@ else:
             f"<span class='pill'>from passage {idx + 1} (rank #{rank})</span></p>"
         )
     st.html(
-        '<div class="card" style="min-height:auto;border-top-color:#8a6432">'
+        '<div class="card answer-card" style="min-height:auto">'
         + "".join(lines)
         + "</div>"
     )

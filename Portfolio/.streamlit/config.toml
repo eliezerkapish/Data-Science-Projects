@@ -1,21 +1,144 @@
 # Theme for this portfolio only. Streamlit Community Cloud reads a config
 # next to the entrypoint before any root config, so this does not restyle
 # the Walmart app in Walmart-Fraud-Detec-Data-Analysis/.
+#
+# EL.AI palette (applied.el.ai):
+#   sidebar charcoal #242629, sage canvas #E8EFEA, ink #1E2322,
+#   coral primary #E57A56, deep teal secondary #266558.
+# The blue semantic slot is remapped to teal so info states, links, and
+# charts never fall back to Streamlit's default blue.
 
 [theme]
 base = "light"
-primaryColor = "#1F4E79"
-backgroundColor = "#F6F4F1"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#1C2833"
-linkColor = "#1F4E79"
-borderColor = "#E6DFD6"
-baseRadius = "10px"
-font = "sans serif"
+primaryColor = "#E57A56"
+backgroundColor = "#E8EFEA"
+secondaryBackgroundColor = "#F7FAF8"
+textColor = "#1E2322"
+linkColor = "#1B4A40"
+borderColor = "#C5D1CA"
+baseRadius = "8px"
+font = "sans-serif"
+showWidgetBorder = true
+linkUnderline = true
+
+codeTextColor = "#1E2322"
+codeBackgroundColor = "#DCE6E0"
+
+# Remap the built-in "blue" slot so alerts and derived link text stay teal.
+blueColor = "#266558"
+blueTextColor = "#1B4A40"
+blueBackgroundColor = "#E3F0EB"
+greenColor = "#266558"
+greenTextColor = "#1B4A40"
+greenBackgroundColor = "#E3F0EB"
+orangeColor = "#E57A56"
+orangeTextColor = "#8C3E24"
+orangeBackgroundColor = "#F8E4DB"
+grayColor = "#5C6B66"
+grayTextColor = "#4A5753"
+redColor = "#A33B32"
+redTextColor = "#8C2E28"
+redBackgroundColor = "#F8E6E3"
+
+dataframeBorderColor = "#C5D1CA"
+dataframeHeaderBackgroundColor = "#DCE7E1"
+dataframeHeaderTextColor = "#1E2322"
+
+chartCategoricalColors = [
+    "#266558",
+    "#E57A56",
+    "#1E2322",
+    "#6B5640",
+    "#A33B32",
+    "#4E8574",
+    "#C45A38",
+    "#8FB5A8",
+    "#3D4A47",
+    "#F0A88A",
+]
+chartSequentialColors = [
+    "#F3F7F4",
+    "#E8EFEA",
+    "#D5E4DE",
+    "#B7D0C6",
+    "#8FB5A8",
+    "#6A9A8A",
+    "#4E8574",
+    "#266558",
+    "#1B4A40",
+    "#102E28",
+]
+chartDivergingColors = [
+    "#8C3E24",
+    "#C45A38",
+    "#E57A56",
+    "#F0A88A",
+    "#F6D3C6",
+    "#D5E4DE",
+    "#8FB5A8",
+    "#4E8574",
+    "#266558",
+    "#173F37",
+]
 
 [theme.sidebar]
-backgroundColor = "#13293D"
-secondaryBackgroundColor = "#1B3A4B"
-textColor = "#F6F4F1"
-primaryColor = "#C4A36A"
-borderColor = "#2C4A63"
+primaryColor = "#E57A56"
+backgroundColor = "#242629"
+secondaryBackgroundColor = "#2E3238"
+textColor = "#F4F1EC"
+linkColor = "#F0B49A"
+borderColor = "#3A3F46"
+codeTextColor = "#F4F1EC"
+codeBackgroundColor = "#2E3238"
+grayColor = "#B7B9B6"
+grayTextColor = "#C8CAC7"
+blueColor = "#7EBFB0"
+blueTextColor = "#D5E4DE"
+blueBackgroundColor = "#1E3A34"
+greenColor = "#7EBFB0"
+greenTextColor = "#D5E4DE"
+greenBackgroundColor = "#1E3A34"
+orangeColor = "#E57A56"
+orangeTextColor = "#F6D3C6"
+orangeBackgroundColor = "#3A2A24"
+redColor = "#E7A097"
+redTextColor = "#F6D3C6"
+redBackgroundColor = "#3A2422"
+
+[theme.light]
+primaryColor = "#E57A56"
+backgroundColor = "#E8EFEA"
+secondaryBackgroundColor = "#F7FAF8"
+textColor = "#1E2322"
+linkColor = "#1B4A40"
+borderColor = "#C5D1CA"
+blueColor = "#266558"
+blueTextColor = "#1B4A40"
+blueBackgroundColor = "#E3F0EB"
+
+[theme.dark]
+primaryColor = "#E57A56"
+backgroundColor = "#E8EFEA"
+secondaryBackgroundColor = "#F7FAF8"
+textColor = "#1E2322"
+linkColor = "#1B4A40"
+borderColor = "#C5D1CA"
+blueColor = "#266558"
+blueTextColor = "#1B4A40"
+blueBackgroundColor = "#E3F0EB"
+
+[theme.light.sidebar]
+primaryColor = "#E57A56"
+backgroundColor = "#242629"
+secondaryBackgroundColor = "#2E3238"
+textColor = "#F4F1EC"
+linkColor = "#F0B49A"
+borderColor = "#3A3F46"
+
+[theme.dark.sidebar]
+primaryColor = "#E57A56"
+backgroundColor = "#242629"
+secondaryBackgroundColor = "#2E3238"
+textColor = "#F4F1EC"
+linkColor = "#F0B49A"
+borderColor = "#3A3F46"
