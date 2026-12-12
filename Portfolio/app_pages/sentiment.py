@@ -7,7 +7,7 @@ import streamlit as st
 from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ui import render_project
+from ui import SENTIMENT_COLORS, render_project
 
 NOTEBOOK_URL = (
     "https://github.com/eliezerkapish/Generative-AI-Projects/blob/main/"
@@ -33,7 +33,7 @@ SAMPLES = {
     ),
 }
 
-LABEL_COLORS = {"Positive": "#2e7d4f", "Neutral": "#8a6432", "Negative": "#b23a3a"}
+LABEL_COLORS = SENTIMENT_COLORS
 
 
 @st.cache_resource
@@ -107,10 +107,10 @@ with single_tab:
         with left:
             st.html(
                 f'<div class="card" style="min-height:auto;border-top-color:{color}">'
-                f'<p style="margin:0;color:#3d4c5c;font-size:0.9rem">Overall sentiment</p>'
+                f'<p class="muted" style="margin:0;font-size:0.9rem">Overall sentiment</p>'
                 f'<h3 style="color:{color};font-size:1.8rem;margin:0.1rem 0 0.2rem 0">{label}</h3>'
                 f'<p style="margin:0">Compound score: <b>{scores["compound"]:+.3f}</b></p>'
-                f'<p style="margin:0;font-size:0.85rem">Range: -1 to +1</p></div>'
+                f'<p class="muted" style="margin:0;font-size:0.85rem">Range: -1 to +1</p></div>'
             )
         with right:
             m1, m2, m3 = st.columns(3)
@@ -134,7 +134,15 @@ with single_tab:
                     ),
                     tooltip=["Component", alt.Tooltip("Share:Q", format=".1%")],
                 )
-                .properties(height=120)
+                .properties(height=156, background="transparent")
+                .configure_axis(
+                    labelColor="#1E2322",
+                    titleColor="#1E2322",
+                    gridColor="#D0DBD4",
+                    domainColor="#C5D1CA",
+                    tickColor="#C5D1CA",
+                )
+                .configure_view(stroke=None)
             )
             st.altair_chart(chart, width="stretch")
         st.caption(
