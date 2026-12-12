@@ -91,13 +91,13 @@ data_science = [
 ]
 
 artificial_intelligence = [
+    st.Page("app_pages/rag.py", title="RAG with FAISS", icon=":material/manage_search:", url_path="rag"),
     st.Page(
         "app_pages/sentiment.py",
         title="Sentiment analysis",
         icon=":material/sentiment_satisfied:",
         url_path="sentiment",
     ),
-    st.Page("app_pages/rag.py", title="RAG with FAISS", icon=":material/manage_search:", url_path="rag"),
     st.Page("app_pages/ollama.py", title="Ollama and Llama 3.2", icon=":material/memory:", url_path="ollama"),
     st.Page(
         "app_pages/langflow.py",
