@@ -91,6 +91,12 @@ data_science = [
 ]
 
 artificial_intelligence = [
+    st.Page(
+        "app_pages/industrial_anomaly.py",
+        title="Do Notebook à Produção — Serviço de Detecção de Anomalia Industrial",
+        icon=":material/sensors:",
+        url_path="industrial-anomaly",
+    ),
     st.Page("app_pages/rag.py", title="RAG with FAISS", icon=":material/manage_search:", url_path="rag"),
     st.Page(
         "app_pages/sentiment.py",
